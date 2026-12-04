@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DEFAULT_COLORS } from './shared/types';
-import { REPORT_SYSTEM_INSTRUCTION, buildReportPrompt } from './shared/report';
+import { REPORT_SYSTEM_INSTRUCTION, buildCheckinPrompt, buildReportPrompt } from './shared/report';
 import { validateOp } from './shared/validate';
 import type { BoardState, ColorDef, ItemState, Op, Report } from './shared/types';
 
@@ -122,6 +122,10 @@ export class BoardRoom extends DurableObject<Env> {
 			// internal route — only reachable from the worker's scheduled handler
 			return this.#generateReport();
 		}
+		if (url.pathname === '/checkin') {
+			// internal route — only reachable via the worker's /api/checkin
+			return this.#generateCheckin(request);
+		}
 		if (url.pathname === '/ws') {
 			if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
 				return new Response('expected websocket upgrade', { status: 400 });
@@ -129,7 +133,13 @@ export class BoardRoom extends DurableObject<Env> {
 			const pair = new WebSocketPair();
 			const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
 			this.ctx.acceptWebSocket(server);
-			server.send(JSON.stringify({ type: 'snapshot', board: this.#snapshot(), report: this.#latestReport() }));
+			server.send(
+				JSON.stringify({
+					type: 'snapshot',
+					board: this.#snapshot(),
+					report: this.#latestReport()
+				})
+			);
 			return new Response(null, { status: 101, webSocket: client });
 		}
 		return new Response('not found', { status: 404 });
@@ -196,7 +206,7 @@ export class BoardRoom extends DurableObject<Env> {
 			.exec('SELECT day, content, created_at FROM reports ORDER BY day DESC LIMIT 1')
 			.toArray() as unknown as Array<{ day: string; content: string; created_at: number }>;
 		const r = rows[0];
-		return r ? { day: r.day, content: r.content, generatedAt: r.created_at } : null;
+		return r ? { kind: 'daily', day: r.day, content: r.content, generatedAt: r.created_at } : null;
 	}
 
 	#json(data: unknown, status = 200): Response {
@@ -206,20 +216,11 @@ export class BoardRoom extends DurableObject<Env> {
 		});
 	}
 
-	/** Generate today's report via OpenRouter, cache it per UTC day, push to live clients. */
-	async #generateReport(): Promise<Response> {
+	/** One OpenRouter completion for the given user content, or an error Response. */
+	async #callLLM(userContent: string): Promise<string | Response> {
 		if (!this.env.OPENROUTER_API_KEY) {
 			return this.#json({ error: 'OPENROUTER_API_KEY not configured' }, 503);
 		}
-		const day = new Date().toISOString().slice(0, 10);
-		const existing = (
-			this.ctx.storage.sql
-				.exec('SELECT day, content, created_at FROM reports WHERE day = ?', day)
-				.toArray() as unknown as Array<{ day: string; content: string; created_at: number }>
-		)[0];
-		if (existing) return this.#json({ day: existing.day, content: existing.content, generatedAt: existing.created_at });
-
-		let content = '';
 		try {
 			const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
 				method: 'POST',
@@ -231,7 +232,7 @@ export class BoardRoom extends DurableObject<Env> {
 					model: this.env.OPENROUTER_MODEL || 'z-ai/glm-5.3',
 					messages: [
 						{ role: 'system', content: REPORT_SYSTEM_INSTRUCTION },
-						{ role: 'user', content: buildReportPrompt(this.#snapshot()) }
+						{ role: 'user', content: userContent }
 					]
 				})
 			});
@@ -240,19 +241,68 @@ export class BoardRoom extends DurableObject<Env> {
 				return this.#json({ error: `openrouter ${res.status}: ${detail}` }, 502);
 			}
 			const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-			content = data.choices?.[0]?.message?.content?.trim() ?? '';
+			const content = data.choices?.[0]?.message?.content?.trim() ?? '';
+			if (!content) return this.#json({ error: 'openrouter returned an empty completion' }, 502);
+			return content;
 		} catch (e) {
 			return this.#json({ error: `openrouter request failed: ${e instanceof Error ? e.message : 'unknown'}` }, 502);
 		}
-		if (!content) return this.#json({ error: 'openrouter returned an empty completion' }, 502);
+	}
 
-		const report: Report = { day, content, generatedAt: Date.now() };
+	/** Generate today's report via OpenRouter, cache it per UTC day, push to live clients. */
+	async #generateReport(): Promise<Response> {
+		const day = new Date().toISOString().slice(0, 10);
+		const existing = (
+			this.ctx.storage.sql
+				.exec('SELECT day, content, created_at FROM reports WHERE day = ?', day)
+				.toArray() as unknown as Array<{ day: string; content: string; created_at: number }>
+		)[0];
+		if (existing)
+			return this.#json({ kind: 'daily', day: existing.day, content: existing.content, generatedAt: existing.created_at });
+
+		const result = await this.#callLLM(buildReportPrompt(this.#snapshot()));
+		if (result instanceof Response) return result;
+
+		const report: Report = { kind: 'daily', day, content: result, generatedAt: Date.now() };
 		this.ctx.storage.sql.exec(
 			'INSERT INTO reports (day, content, created_at) VALUES (?, ?, ?)',
 			report.day,
 			report.content,
 			report.generatedAt
 		);
+		this.#broadcast(JSON.stringify({ type: 'report', report }));
+		return this.#json(report);
+	}
+
+	/** On-demand mid-day check-in: a fresh completion from the current board
+	 *  state, broadcast to live clients but not persisted. */
+	async #generateCheckin(request: Request): Promise<Response> {
+		let body: unknown;
+		try {
+			body = await request.json();
+		} catch {
+			return this.#json({ error: 'expected a JSON body' }, 400);
+		}
+		const { localDate, timeLeft } = (body ?? {}) as {
+			localDate?: unknown;
+			timeLeft?: unknown;
+		};
+		if (typeof localDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(localDate)) {
+			return this.#json({ error: 'localDate must be YYYY-MM-DD' }, 400);
+		}
+		if (timeLeft !== undefined && timeLeft !== null && typeof timeLeft !== 'string') {
+			return this.#json({ error: 'timeLeft must be a string' }, 400);
+		}
+
+		const result = await this.#callLLM(
+			buildCheckinPrompt(this.#snapshot(), {
+				localDate,
+				timeLeft: typeof timeLeft === 'string' && timeLeft.trim() ? timeLeft.trim().slice(0, 40) : null
+			})
+		);
+		if (result instanceof Response) return result;
+
+		const report: Report = { kind: 'checkin', day: localDate, content: result, generatedAt: Date.now() };
 		this.#broadcast(JSON.stringify({ type: 'report', report }));
 		return this.#json(report);
 	}

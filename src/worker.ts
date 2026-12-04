@@ -71,7 +71,7 @@ export default {
 	async fetch(request, env): Promise<Response> {
 		const url = new URL(request.url);
 
-		if (url.pathname !== '/api/board' && url.pathname !== '/ws') {
+		if (url.pathname !== '/api/board' && url.pathname !== '/api/checkin' && url.pathname !== '/ws') {
 			// Unknown /api/* paths must not fall through to the SPA
 			if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
 			return env.ASSETS.fetch(request);
@@ -83,6 +83,15 @@ export default {
 
 		if (url.pathname === '/api/board') {
 			return stub.fetch('https://board-room/snapshot');
+		}
+
+		if (url.pathname === '/api/checkin') {
+			if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+			return stub.fetch('https://board-room/checkin', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: await request.text()
+			});
 		}
 
 		// /ws
