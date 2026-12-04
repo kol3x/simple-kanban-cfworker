@@ -612,6 +612,16 @@ div.board > * + * {
 	font-weight: 600;
 }
 
+.checkin-row {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.checkin-row input {
+	flex: 1;
+}
+
 /* editor modal */
 .overlay {
 	position: fixed;
