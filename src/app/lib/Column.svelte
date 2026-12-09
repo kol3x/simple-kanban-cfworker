@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
 	import type { ColumnState, ItemState } from '../../shared/types';
-	import { store } from './store.svelte';
+	import { store, localToday, localDateOf } from './store.svelte';
 	import ItemCard from './ItemCard.svelte';
 
 	let { column }: { column: ColumnState } = $props();
@@ -35,7 +35,7 @@
 		// item.move: the card above the insertion point wins; at the very top
 		// (or in an empty column) it starts a fresh Today group
 		const gi = Math.min(Math.max(dt.index, 0), without.length);
-		const today = new Date().toISOString().slice(0, 10);
+		const today = localToday();
 		const date = without[gi - 1]?.doneDate ?? today;
 		// preview the card under its future day's header
 		const ghost = dragged.doneDate === date ? dragged : { ...dragged, doneDate: date };
@@ -68,8 +68,8 @@
 	function dateLabel(date: string | null): string {
 		if (!date) return 'Undated';
 		const now = new Date();
-		if (date === now.toISOString().slice(0, 10)) return 'Today';
-		if (date === new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)) return 'Yesterday';
+		if (date === localToday()) return 'Today';
+		if (date === localDateOf(now.getTime() - 86_400_000)) return 'Yesterday';
 		const d = new Date(`${date}T00:00:00Z`);
 		const opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
 		if (d.getUTCFullYear() !== now.getUTCFullYear()) opts.year = 'numeric';
@@ -84,7 +84,7 @@
 	/** index just past the Today group (Today is the first group). Casual drops
 		— empty space under the list, the folded bar — land here, i.e. today. */
 	function todayEnd(): number {
-		const today = new Date().toISOString().slice(0, 10);
+		const today = localToday();
 		let end = 0;
 		for (const it of items) {
 			if (it.id === store.dragging) continue;

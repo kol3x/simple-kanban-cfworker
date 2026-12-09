@@ -370,6 +370,66 @@ describe('date-grouped columns', () => {
 		}
 	});
 
+	it('stamps done dates with the client\'s local day when tzOffset is given', async () => {
+		const doneId = await freshColumn('Done tz');
+		const todoId = await freshColumn('Todo tz');
+		const socket = await openSocket();
+		try {
+			await socket.send({ type: 'item.create', columnId: todoId, title: 'Task' });
+			await socket.send({ type: 'column.setDateGrouped', id: doneId, value: true });
+			// UTC+10: the local calendar date can differ from the server's UTC date
+			const tzOffset = -600;
+			const localDay = () =>
+				new Date(Date.now() - tzOffset * 60_000).toISOString().slice(0, 10);
+			const moved = await socket.send({
+				type: 'item.move',
+				id: findItem(await snapshot(), 'Task')!.id,
+				toColumnId: doneId,
+				index: 0,
+				tzOffset
+			});
+			expect(itemsIn(moved['board'] as BoardState, doneId).map((i) => i.doneDate)).toEqual([
+				localDay()
+			]);
+			// backfill via setDateGrouped also uses the client's calendar
+			// (created on the same socket — a second socket's mirrored broadcast
+			// can land out of order and race the send() helper)
+			const created = await socket.send({ type: 'column.create', title: 'Done tz2' });
+			const col2 = ((created['board'] as BoardState).columns.find((c) => c.title === 'Done tz2'))!.id;
+			await socket.send({ type: 'item.create', columnId: col2, title: 'A' });
+			const grouped = await socket.send({
+				type: 'column.setDateGrouped',
+				id: col2,
+				value: true,
+				tzOffset
+			});
+			expect(itemsIn(grouped['board'] as BoardState, col2).map((i) => i.doneDate)).toEqual([
+				localDay()
+			]);
+		} finally {
+			socket.close();
+		}
+	});
+
+	it('rejects an out-of-range tzOffset', async () => {
+		const socket = await openSocket();
+		try {
+			await socket.waitFor((m) => m['type'] === 'snapshot');
+			socket.ws.send(
+				JSON.stringify({
+					type: 'column.setDateGrouped',
+					id: 'whatever',
+					value: true,
+					tzOffset: 99_999
+				})
+			);
+			const err = await socket.next((m) => m['type'] === 'error');
+			expect(err['error']).toMatch(/tzOffset/);
+		} finally {
+			socket.close();
+		}
+	});
+
 	it('rejects a setDateGrouped op with a non-boolean value', async () => {
 		const socket = await openSocket();
 		try {

@@ -82,6 +82,15 @@ function validHex(v: unknown): Result<string> {
 	return { ok: true, value: v.toLowerCase() };
 }
 
+/** optional client timezone offset, JS getTimezoneOffset() minutes (UTC−local) */
+function validTzOffset(v: unknown): Result<number | null> {
+	if (v === undefined) return { ok: true, value: null };
+	if (typeof v !== 'number' || !Number.isInteger(v) || v < -840 || v > 840) {
+		return { ok: false, error: 'tzOffset must be an integer between -840 and 840' };
+	}
+	return { ok: true, value: v };
+}
+
 /**
  * Validate an untrusted op. Returns a fully re-built op (never passes through
  * unexpected extra fields) or an error.
@@ -151,10 +160,15 @@ export function validateOp(input: unknown): Result<Op> {
 			if (typeof input['value'] !== 'boolean') {
 				return { ok: false, error: 'value must be a boolean' };
 			}
-			return {
-				ok: true,
-				value: { type: 'column.setDateGrouped', id: id.value, value: input['value'] }
+			const tz = validTzOffset(input['tzOffset']);
+			if (!tz.ok) return tz;
+			const out: Extract<Op, { type: 'column.setDateGrouped' }> = {
+				type: 'column.setDateGrouped',
+				id: id.value,
+				value: input['value']
 			};
+			if (tz.value !== null) out.tzOffset = tz.value;
+			return { ok: true, value: out };
 		}
 		case 'column.delete': {
 			const id = validId(input['id'], 'id');
@@ -168,12 +182,15 @@ export function validateOp(input: unknown): Result<Op> {
 			if (!t.ok) return t;
 			const index = validIndex(input['index']);
 			if (!index.ok) return index;
+			const tz = validTzOffset(input['tzOffset']);
+			if (!tz.ok) return tz;
 			const out: Extract<Op, { type: 'item.create' }> = {
 				type: 'item.create',
 				columnId: columnId.value,
 				title: t.value
 			};
 			if (index.value !== null) out.index = index.value;
+			if (tz.value !== null) out.tzOffset = tz.value;
 			if (input['description'] !== undefined) {
 				const d = str(input['description'], 'description');
 				if (!d.ok) return d;
@@ -231,10 +248,16 @@ export function validateOp(input: unknown): Result<Op> {
 			const index = validIndex(input['index']);
 			if (!index.ok) return index;
 			if (index.value === null) return { ok: false, error: 'index is required' };
-			return {
-				ok: true,
-				value: { type: 'item.move', id: id.value, toColumnId: toColumnId.value, index: index.value }
+			const tz = validTzOffset(input['tzOffset']);
+			if (!tz.ok) return tz;
+			const out: Extract<Op, { type: 'item.move' }> = {
+				type: 'item.move',
+				id: id.value,
+				toColumnId: toColumnId.value,
+				index: index.value
 			};
+			if (tz.value !== null) out.tzOffset = tz.value;
+			return { ok: true, value: out };
 		}
 		case 'item.delete': {
 			const id = validId(input['id'], 'id');
