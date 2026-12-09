@@ -9,7 +9,7 @@
 		// board / column background
 		if ((e.target as Element).closest('.item-card')) return;
 		e.preventDefault();
-		menu = { x: Math.min(e.clientX, innerWidth - 190), y: Math.min(e.clientY, innerHeight - 120) };
+		menu = { x: Math.min(e.clientX, innerWidth - 190), y: Math.min(e.clientY, innerHeight - 150) };
 	}
 
 	function openSettings() {
@@ -20,6 +20,11 @@
 	function openReport() {
 		menu = null;
 		store.reportOpen = true;
+	}
+
+	function openCheckin() {
+		menu = null;
+		store.checkinOpen = true;
 	}
 </script>
 
@@ -47,6 +52,7 @@
 			</div>
 			<button class="menu-item" role="menuitem" onclick={openSettings}>Settings…</button>
 			<button class="menu-item" role="menuitem" onclick={openReport}>Daily report…</button>
+			<button class="menu-item" role="menuitem" onclick={openCheckin}>Check in…</button>
 		</div>
 	</div>
 {/if}

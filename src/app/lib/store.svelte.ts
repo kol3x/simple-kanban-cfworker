@@ -33,8 +33,15 @@ export class BoardStore {
 	settingsOpen = $state(false);
 	/** latest daily report (server-generated, cached per UTC day) */
 	report = $state<Report | null>(null);
+	/** latest on-demand check-in (overwritten per local day) */
+	checkin = $state<Report | null>(null);
 	/** daily report modal open */
 	reportOpen = $state(false);
+	/** check-in modal open */
+	checkinOpen = $state(false);
+	/** check-in generation in flight / last failure, for the modal */
+	checkinBusy = $state(false);
+	checkinError = $state<string | null>(null);
 	/** ids of recently created items — cards with these ids play their entrance animation */
 	freshIds = $state<Set<string>>(new Set());
 	/** color pre-selected for newly created items ('none' = uncolored) */
@@ -172,6 +179,12 @@ export class BoardStore {
 
 	/** store a report and auto-open the modal once per UTC day per device */
 	#setReport(report: Report | null): void {
+		if (report?.kind === 'checkin') {
+			this.checkin = report;
+			this.checkinBusy = false;
+			this.checkinError = null;
+			return;
+		}
 		this.report = report;
 		if (!report || this.reportOpen) return;
 		if (report.day !== new Date().toISOString().slice(0, 10)) return;
@@ -188,6 +201,33 @@ export class BoardStore {
 			// non-fatal: worst case it slides in again on next reload
 		}
 		this.reportOpen = true;
+	}
+
+	/** ask the board for a fresh mid-day check-in; result arrives via WS */
+	async requestCheckin(timeLeft: string | null): Promise<void> {
+		this.checkinBusy = true;
+		this.checkinError = null;
+		try {
+			const now = new Date();
+			const pad = (n: number) => String(n).padStart(2, '0');
+			const res = await fetch('/api/checkin', {
+				method: 'POST',
+				headers: { authorization: `Bearer ${this.#key}`, 'content-type': 'application/json' },
+				body: JSON.stringify({
+					localDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+					timeLeft
+				})
+			});
+			if (!res.ok) {
+				const data = (await res.json().catch(() => null)) as { error?: string } | null;
+				this.checkinError = data?.error ?? `Server error: ${res.status}`;
+				this.checkinBusy = false;
+			}
+			// success path: the DO broadcasts the check-in over WS, which clears busy
+		} catch {
+			this.checkinError = 'Cannot reach the server';
+			this.checkinBusy = false;
+		}
 	}
 
 	#connect(): void {

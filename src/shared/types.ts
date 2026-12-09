@@ -54,8 +54,12 @@ export interface BoardState {
 	items: ItemState[];
 }
 
-/** Daily AI-generated rundown. `day` is the UTC date it was generated for. */
+/** AI-generated board rundown. `day` is the UTC date it was generated for;
+ *  `daily` comes from the 07:00 UTC cron, `checkin` is generated on demand. */
+export type ReportKind = 'daily' | 'checkin';
+
 export interface Report {
+	kind: ReportKind;
 	day: string;
 	content: string;
 	generatedAt: number;

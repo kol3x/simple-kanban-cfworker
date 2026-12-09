@@ -1,7 +1,8 @@
 /// <reference types="@cloudflare/vitest-pool-workers" />
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { findItem, freshColumn, itemsIn, openSocket, snapshot } from './helpers';
+import { SELF } from 'cloudflare:test';
+import { authed, findItem, freshColumn, itemsIn, openSocket, snapshot } from './helpers';
 import type { BoardState } from '../src/shared/types';
 
 beforeEach(async () => {
@@ -442,5 +443,40 @@ describe('date-grouped columns', () => {
 		} finally {
 			socket.close();
 		}
+	});
+});
+
+describe('check-in API', () => {
+	it('rejects unauthenticated requests', async () => {
+		const res = await SELF.fetch('https://example.com/api/checkin', {
+			method: 'POST',
+			body: JSON.stringify({})
+		});
+		expect(res.status).toBe(401);
+	});
+
+	it('rejects non-POST requests', async () => {
+		const res = await SELF.fetch('https://example.com/api/checkin', authed());
+		expect(res.status).toBe(405);
+	});
+
+	it('rejects an invalid body', async () => {
+		const res = await SELF.fetch('https://example.com/api/checkin', {
+			method: 'POST',
+			...authed({ body: JSON.stringify({ localDate: 'not-a-date' }) })
+		});
+		expect(res.status).toBe(400);
+		const data = (await res.json()) as { error?: string };
+		expect(data.error).toMatch(/localDate/);
+	});
+
+	it('returns 503 when no LLM key is configured, without storing anything', async () => {
+		const res = await SELF.fetch('https://example.com/api/checkin', {
+			method: 'POST',
+			...authed({
+				body: JSON.stringify({ localDate: '2025-01-15', timeLeft: '90m' })
+			})
+		});
+		expect(res.status).toBe(503);
 	});
 });

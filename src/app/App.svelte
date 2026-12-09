@@ -4,6 +4,7 @@
 	import ItemEditor from './lib/ItemEditor.svelte';
 	import SettingsModal from './lib/SettingsModal.svelte';
 	import ReportModal from './lib/ReportModal.svelte';
+	import CheckinModal from './lib/CheckinModal.svelte';
 
 	let keyInput = $state('');
 	let busy = $state(false);
@@ -46,6 +47,7 @@
 	<ItemEditor />
 	<SettingsModal />
 	<ReportModal />
+	<CheckinModal />
 {:else}
 	<div class="loading">Loading…</div>
 {/if}
