@@ -6,6 +6,8 @@
 
 	let item = $derived(store.editingId ? store.item(store.editingId) : undefined);
 	let creating = $derived(store.creatingIn !== null);
+	// the dated column doubles as the done log — Done is only offered when one exists
+	let doneColumn = $derived(store.state.columns.find((c) => c.dateGrouped));
 
 	let title = $state('');
 	let description = $state('');
@@ -165,6 +167,14 @@
 		store.editingId = null;
 	}
 
+	/** move the task into the dated column's today group (top of the display order) */
+	function markDone() {
+		if (!item || !doneColumn) return;
+		persist();
+		store.send({ type: 'item.move', id: item.id, toColumnId: doneColumn.id, index: 0 });
+		store.editingId = null;
+	}
+
 	function discard() {
 		store.editingId = null;
 		store.creatingIn = null;
@@ -301,6 +311,9 @@
 			</div>
 			<div class="editor-actions">
 				{#if !creating}
+					{#if doneColumn}
+						<button class="btn" onclick={markDone}>Done</button>
+					{/if}
 					<button class="btn danger" onclick={remove}>Delete</button>
 				{/if}
 				<span class="spacer"></span>
