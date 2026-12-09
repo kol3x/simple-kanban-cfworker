@@ -1,12 +1,10 @@
 <script lang="ts">
 	import type { ItemState } from '../../shared/types';
-	import { store } from './store.svelte';
+	import { store, localToday } from './store.svelte';
 
 	let { item }: { item: ItemState } = $props();
 
-	let overdue = $derived(
-		item.deadline !== null && item.deadline < new Date().toISOString().slice(0, 10)
-	);
+	let overdue = $derived(item.deadline !== null && item.deadline < localToday());
 	let hex = $derived(store.colorHex(item.color));
 
 	let menu = $state<{ x: number; y: number } | null>(null);

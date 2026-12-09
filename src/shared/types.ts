@@ -40,7 +40,8 @@ export interface ItemState {
 	description: string;
 	/** ISO date `YYYY-MM-DD` or null */
 	deadline: string | null;
-	/** day the item landed in a date-grouped column (UTC `YYYY-MM-DD`), null elsewhere */
+	/** day the item landed in a date-grouped column (client-local `YYYY-MM-DD`),
+	 *  null elsewhere; items stamped before this convention used the UTC date */
 	doneDate: string | null;
 	color: Color;
 	createdAt: number;
@@ -66,7 +67,14 @@ export type Op =
 	| { type: 'column.create'; title: string }
 	| { type: 'column.rename'; id: string; title: string }
 	| { type: 'column.toggleCollapse'; id: string }
-	| { type: 'column.setDateGrouped'; id: string; value: boolean }
+	| {
+			type: 'column.setDateGrouped';
+			id: string;
+			value: boolean;
+			/** client's JS getTimezoneOffset() minutes, so "today" stamping uses
+			 *  the caller's calendar date rather than the server's UTC date */
+			tzOffset?: number
+	  }
 	| { type: 'column.delete'; id: string }
 	| {
 			type: 'item.create';
@@ -76,6 +84,8 @@ export type Op =
 			description?: string;
 			deadline?: string | null;
 			color?: Color;
+			/** client's JS getTimezoneOffset() minutes (UTC−local); see setDateGrouped */
+			tzOffset?: number;
 	  }
 	| {
 			type: 'item.update';
@@ -85,5 +95,12 @@ export type Op =
 			deadline?: string | null;
 			color?: Color;
 	  }
-	| { type: 'item.move'; id: string; toColumnId: string; index: number }
+	| {
+			type: 'item.move';
+			id: string;
+			toColumnId: string;
+			index: number;
+			/** client's JS getTimezoneOffset() minutes (UTC−local); see setDateGrouped */
+			tzOffset?: number;
+	  }
 	| { type: 'item.delete'; id: string };

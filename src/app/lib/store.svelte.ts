@@ -4,6 +4,19 @@ function tempId(): string {
 	return `tmp-${crypto.randomUUID().slice(0, 8)}`;
 }
 
+function pad(n: number): string {
+	return String(n).padStart(2, '0');
+}
+
+/** the browser's calendar date for `ts` — done-dates are stamped against this,
+ *  never UTC, so check-ins comparing against `localDate` match up */
+export function localDateOf(ts: number): string {
+	const d = new Date(ts);
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export const localToday = (): string => localDateOf(Date.now());
+
 export class BoardStore {
 	state = $state<BoardState>({ colors: [], columns: [], items: [] });
 	connected = $state(false);
@@ -211,7 +224,13 @@ export class BoardStore {
 	send(op: Op): void {
 		this.#applyLocal(op);
 		if (this.#ws?.readyState === WebSocket.OPEN) {
-			this.#ws.send(JSON.stringify(op));
+			// ops that stamp done-dates need our calendar so the server's "today"
+			// matches ours instead of the server's UTC date
+			const wire: Op =
+				op.type === 'item.create' || op.type === 'item.move' || op.type === 'column.setDateGrouped'
+					? { ...op, tzOffset: new Date().getTimezoneOffset() }
+					: op;
+			this.#ws.send(JSON.stringify(wire));
 		}
 	}
 
@@ -260,7 +279,7 @@ export class BoardStore {
 					// stamp undated items with the day they were last touched
 					for (const it of this.itemsIn(op.id)) {
 						if (it.doneDate === null) {
-							it.doneDate = new Date(it.updatedAt).toISOString().slice(0, 10);
+							it.doneDate = localDateOf(it.updatedAt);
 						}
 					}
 					this.displayItems(op.id).forEach((it, i) => (it.position = i));
@@ -299,7 +318,7 @@ export class BoardStore {
 					title: op.title,
 					description: op.description ?? '',
 					deadline: op.deadline ?? null,
-					doneDate: col.dateGrouped ? new Date().toISOString().slice(0, 10) : null,
+					doneDate: col.dateGrouped ? localToday() : null,
 					color: op.color ?? 'none',
 					createdAt: Date.now(),
 					updatedAt: Date.now()
@@ -339,7 +358,7 @@ export class BoardStore {
 					item.columnId = op.toColumnId;
 					const target = this.displayItems(op.toColumnId).filter((i) => i.id !== op.id);
 					const gi = Math.min(Math.max(op.index, 0), target.length);
-					const today = new Date().toISOString().slice(0, 10);
+					const today = localToday();
 					item.doneDate = target[gi - 1]?.doneDate ?? today;
 					target.splice(gi, 0, item);
 					target.forEach((it, i) => (it.position = i));

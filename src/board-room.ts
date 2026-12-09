@@ -344,6 +344,14 @@ export class BoardRoom extends DurableObject<Env> {
 		}
 	}
 
+	/** The caller's calendar date for `ts`. `tzOffset` is the client's JS
+	 *  getTimezoneOffset() minutes (UTC−local); without it we fall back to the
+	 *  server's UTC date. done-dates must use the client's calendar so they
+	 *  match the `localDate` the client later sends with check-ins. */
+	#localDate(ts: number, tzOffset?: number): string {
+		return new Date(ts - (tzOffset ?? 0) * 60_000).toISOString().slice(0, 10);
+	}
+
 	#isGrouped(columnId: string): boolean {
 		const rows = this.ctx.storage.sql
 			.exec('SELECT date_grouped FROM columns WHERE id = ?', columnId)
@@ -417,10 +425,26 @@ export class BoardRoom extends DurableObject<Env> {
 				if (op.value) {
 					// items already in the column get stamped with the day they were
 					// last touched — a good approximation of when they landed here
-					this.ctx.storage.sql.exec(
-						"UPDATE items SET done_date = strftime('%Y-%m-%d', updated_at / 1000, 'unixepoch') WHERE column_id = ? AND done_date IS NULL",
-						op.id
-					);
+					if (op.tzOffset === undefined) {
+						this.ctx.storage.sql.exec(
+							"UPDATE items SET done_date = strftime('%Y-%m-%d', updated_at / 1000, 'unixepoch') WHERE column_id = ? AND done_date IS NULL",
+							op.id
+						);
+					} else {
+						const undated = this.ctx.storage.sql
+							.exec(
+								'SELECT id, updated_at FROM items WHERE column_id = ? AND done_date IS NULL',
+								op.id
+							)
+							.toArray() as unknown as Array<{ id: string; updated_at: number }>;
+						for (const row of undated) {
+							this.ctx.storage.sql.exec(
+								'UPDATE items SET done_date = ? WHERE id = ?',
+								this.#localDate(row.updated_at, op.tzOffset),
+								row.id
+							);
+						}
+					}
 					this.#renumber(op.id);
 				}
 				return;
@@ -457,9 +481,7 @@ export class BoardRoom extends DurableObject<Env> {
 					index
 				);
 				const now = Date.now();
-				const doneDate = this.#isGrouped(op.columnId)
-					? new Date(now).toISOString().slice(0, 10)
-					: null;
+				const doneDate = this.#isGrouped(op.columnId) ? this.#localDate(now, op.tzOffset) : null;
 				this.ctx.storage.sql.exec(
 					`INSERT INTO items (id, column_id, position, title, description, deadline, done_date, color, created_at, updated_at)
 					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -536,7 +558,7 @@ export class BoardRoom extends DurableObject<Env> {
 						.toArray() as unknown as Array<{ id: string; done_date: string | null }>;
 					const gi = Math.min(Math.max(op.index, 0), rows.length);
 					const above = gi > 0 ? rows[gi - 1] : undefined;
-					const today = new Date().toISOString().slice(0, 10);
+					const today = this.#localDate(Date.now(), op.tzOffset);
 					const date = above?.done_date ?? today;
 					rows.splice(gi, 0, { id: op.id, done_date: date });
 					this.ctx.storage.sql.exec(
