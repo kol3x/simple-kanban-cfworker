@@ -1,0 +1,20 @@
+# agent:sessionId	verdict	reason	[manual]
+# Machine verdicts are recomputed on every commit and may flip as evidence
+# changes (edits landing later). Append "manual" as a 4th column to pin
+# a row; the tool keeps it as-is.
+# installed: 2026-12-25T14:09:55.321Z
+pi:01a20a0e-572f-74d1-8a41-bb22a13b9bb2	skip	predates install (memory installed later)
+pi:01a20a0e-da19-757e-ae7d-5a6f2a16b717	keep	predates install (repo memory only)
+pi:01a20a77-abdf-731b-8317-4c578214462e	keep	predates install (repo memory only)
+pi:01a20aa0-0cd3-731b-8317-4c592c52b8e0	keep	predates install (repo memory only)
+pi:01a20aaf-37cb-731b-8317-4c5a5fab3172	keep	predates install (repo memory only)
+pi:01a20ad7-6ab1-731b-8317-4c5d722c5615	keep	predates install (repo memory only)
+pi:01a20d4b-5c35-731b-8317-4c5efdb9704a	keep	predates install (repo memory only)
+pi:01a21c3a-6ac2-73e9-a2e2-62b8bac10d2e	keep	predates install (repo memory only)
+pi:01a236a0-65b7-702f-8d69-7b2a27b8f981	keep	predates install (repo memory only)
+pi:01a24012-af1b-702f-8d69-7b2fc36f2cd5	keep	predates install (repo memory only)
+pi:01a24045-cd07-702f-8d69-7b31353026ac	keep	predates install (repo memory only)
+pi:01a25aa9-3a55-7099-86e8-b9a20bf6a09d	keep	predates install (repo memory only)
+pi:01a26453-075b-720a-82ab-0a6bc6aa3b32	keep	predates install (repo memory only)
+pi:01a27388-4a50-72a4-b500-5e94a8d8dd50	keep	predates install (repo memory only)
+pi:01a2ad8a-14ef-7719-8250-8fa081c534a4	keep	1 commit in session window
