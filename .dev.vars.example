@@ -2,3 +2,6 @@
 API_KEY=local-dev-key
 # Required for the weekday 07:00 UTC daily report (openrouter.ai key)
 OPENROUTER_API_KEY=
+# preferred timezone for the daily report's "today" (getTimezoneOffset()-style
+# minutes, UTC−local: UTC+4 → -240). Unset = UTC.
+TZ_OFFSET=-240

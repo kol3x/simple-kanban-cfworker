@@ -47,8 +47,10 @@ day (tracked in `localStorage`), and it can always be re-opened from the right-c
 context menu.
 
 Secrets/vars: `OPENROUTER_API_KEY` (`wrangler secret put OPENROUTER_API_KEY`, also in
-`.dev.vars` locally) and `OPENROUTER_MODEL` (wrangler var, default
-`z-ai/glm-5.3`). Local testing: `wrangler dev --test-scheduled`, then
+`.dev.vars` locally), `OPENROUTER_MODEL` (wrangler var, default
+`z-ai/glm-5.3`) and `TZ_OFFSET` (wrangler var, the timezone the daily report
+uses for "today" — getTimezoneOffset()-style minutes, UTC−local, so UTC+4 is
+`-240`; unset means UTC). Local testing: `wrangler dev --test-scheduled`, then
 `curl "http://localhost:8787/__scheduled?cron=0+7+*+*+2-6"`.
 
 ## Ops protocol

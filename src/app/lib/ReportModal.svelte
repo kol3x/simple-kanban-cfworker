@@ -49,8 +49,14 @@
 					No report yet — the board generates one on weekdays at 07:00 UTC.
 				</div>
 			{/if}
+			{#if store.regenError}
+				<div class="report-content report-empty">{store.regenError}</div>
+			{/if}
 			<div class="editor-actions">
 				<span class="spacer"></span>
+				<button class="btn ghost" onclick={() => store.regenerateReport()} disabled={store.regenerating}>
+					{store.regenerating ? 'Regenerating…' : 'Regenerate'}
+				</button>
 				<button class="btn ghost" onclick={close}>Close</button>
 			</div>
 		</div>

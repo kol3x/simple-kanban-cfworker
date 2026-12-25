@@ -42,6 +42,9 @@ export class BoardStore {
 	/** check-in generation in flight / last failure, for the modal */
 	checkinBusy = $state(false);
 	checkinError = $state<string | null>(null);
+	/** daily report regeneration in flight / last failure, for the modal */
+	regenerating = $state(false);
+	regenError = $state<string | null>(null);
 	/** ids of recently created items — cards with these ids play their entrance animation */
 	freshIds = $state<Set<string>>(new Set());
 	/** color pre-selected for newly created items ('none' = uncolored) */
@@ -186,6 +189,7 @@ export class BoardStore {
 			return;
 		}
 		this.report = report;
+		this.regenerating = false;
 		if (!report || this.reportOpen) return;
 		if (report.day !== new Date().toISOString().slice(0, 10)) return;
 		let seen: string | null = null;
@@ -227,6 +231,27 @@ export class BoardStore {
 		} catch {
 			this.checkinError = 'Cannot reach the server';
 			this.checkinBusy = false;
+		}
+	}
+
+	/** regenerate today's daily rundown from the current board state; result
+	 *  arrives via the WS broadcast, which also clears busy */
+	async regenerateReport(): Promise<void> {
+		this.regenerating = true;
+		this.regenError = null;
+		try {
+			const res = await fetch('/api/report/regenerate', {
+				method: 'POST',
+				headers: { authorization: `Bearer ${this.#key}` }
+			});
+			if (!res.ok) {
+				const data = (await res.json().catch(() => null)) as { error?: string } | null;
+				this.regenError = data?.error ?? `Server error: ${res.status}`;
+				this.regenerating = false;
+			}
+		} catch {
+			this.regenError = 'Cannot reach the server';
+			this.regenerating = false;
 		}
 	}
 
