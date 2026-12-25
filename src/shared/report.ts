@@ -48,15 +48,14 @@ export function serializeBoard(board: BoardState): string {
 	return out.join('\n');
 }
 
-export function buildReportPrompt(board: BoardState): string {
-	return [
-		'Here is the current state of my kanban board:',
-		'',
-		serializeBoard(board),
-		'',
+export function buildReportPrompt(board: BoardState, ctx?: { today?: string }): string {
+	const lines = ['Here is the current state of my kanban board:', '', serializeBoard(board), ''];
+	if (ctx?.today) lines.push(`Today is ${ctx.today}.`, '');
+	lines.push(
 		'Write my daily rundown. Address the following points in order, one after another:',
 		...REPORT_POINTS.map((p, i) => `${i + 1}. ${p}`)
-	].join('\n');
+	);
+	return lines.join('\n');
 }
 
 export interface CheckinContext {

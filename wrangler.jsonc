@@ -28,7 +28,10 @@
     "enabled": true
   },
   "vars": {
-    "OPENROUTER_MODEL": "z-ai/glm-5.3"
+    "OPENROUTER_MODEL": "z-ai/glm-5.3",
+    // preferred timezone for the daily report's "today", as a getTimezoneOffset()-style
+    // offset in minutes (UTC−local): UTC+4 → "-240", UTC−5 → "300". Unset = UTC.
+    "TZ_OFFSET": "-240"
   }
   // API_KEY: set a secret for production with `wrangler secret put API_KEY`,
   // and a local value in .dev.vars (see .dev.vars.example) for `wrangler dev`.

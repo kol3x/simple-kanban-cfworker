@@ -8,6 +8,11 @@ interface Env {
 	BOARD: DurableObjectNamespace;
 	OPENROUTER_API_KEY?: string;
 	OPENROUTER_MODEL?: string;
+	/** Preferred timezone as a `getTimezoneOffset()`-style offset in minutes
+	 *  (UTC−local): UTC+4 → "-240", UTC−5 → "300". Unset = UTC. Drives the
+	 *  daily report's "today" date and cache key, since the cron run has no
+	 *  client to ask. */
+	TZ_OFFSET?: string;
 }
 
 interface ItemRow {
@@ -119,8 +124,9 @@ export class BoardRoom extends DurableObject<Env> {
 			});
 		}
 		if (url.pathname === '/report/generate') {
-			// internal route — only reachable from the worker's scheduled handler
-			return this.#generateReport();
+			// internal route — the worker's scheduled handler (no body) and the
+			// authenticated /api/report/regenerate (force: true) both land here
+			return this.#generateReport(request);
 		}
 		if (url.pathname === '/checkin') {
 			// internal route — only reachable via the worker's /api/checkin
@@ -249,23 +255,36 @@ export class BoardRoom extends DurableObject<Env> {
 		}
 	}
 
-	/** Generate today's report via OpenRouter, cache it per UTC day, push to live clients. */
-	async #generateReport(): Promise<Response> {
-		const day = new Date().toISOString().slice(0, 10);
-		const existing = (
-			this.ctx.storage.sql
-				.exec('SELECT day, content, created_at FROM reports WHERE day = ?', day)
-				.toArray() as unknown as Array<{ day: string; content: string; created_at: number }>
-		)[0];
-		if (existing)
-			return this.#json({ kind: 'daily', day: existing.day, content: existing.content, generatedAt: existing.created_at });
+	/** Generate today's report via OpenRouter, cache it per day (in the
+	 *  configured timezone), push to live clients. With force (manual
+	 *  regenerate), skips the cache and replaces the cached row — used when the
+	 *  morning run happened against a stale board. */
+	async #generateReport(request?: Request): Promise<Response> {
+		const day = this.#localDate(Date.now());
+		let force = false;
+		if (request) {
+			try {
+				force = ((await request.json()) as { force?: unknown })?.force === true;
+			} catch {
+				// no/invalid body — plain scheduled trigger, force stays false
+			}
+		}
+		if (!force) {
+			const existing = (
+				this.ctx.storage.sql
+					.exec('SELECT day, content, created_at FROM reports WHERE day = ?', day)
+					.toArray() as unknown as Array<{ day: string; content: string; created_at: number }>
+			)[0];
+			if (existing)
+				return this.#json({ kind: 'daily', day: existing.day, content: existing.content, generatedAt: existing.created_at });
+		}
 
-		const result = await this.#callLLM(buildReportPrompt(this.#snapshot()));
+		const result = await this.#callLLM(buildReportPrompt(this.#snapshot(), { today: day }));
 		if (result instanceof Response) return result;
 
 		const report: Report = { kind: 'daily', day, content: result, generatedAt: Date.now() };
 		this.ctx.storage.sql.exec(
-			'INSERT INTO reports (day, content, created_at) VALUES (?, ?, ?)',
+			'INSERT OR REPLACE INTO reports (day, content, created_at) VALUES (?, ?, ?)',
 			report.day,
 			report.content,
 			report.generatedAt
@@ -396,10 +415,21 @@ export class BoardRoom extends DurableObject<Env> {
 
 	/** The caller's calendar date for `ts`. `tzOffset` is the client's JS
 	 *  getTimezoneOffset() minutes (UTC−local); without it we fall back to the
-	 *  server's UTC date. done-dates must use the client's calendar so they
-	 *  match the `localDate` the client later sends with check-ins. */
+	 *  configured TZ_OFFSET (see Env) or plain UTC. done-dates must use the
+	 *  client's calendar so they match the `localDate` the client later sends
+	 *  with check-ins. */
 	#localDate(ts: number, tzOffset?: number): string {
-		return new Date(ts - (tzOffset ?? 0) * 60_000).toISOString().slice(0, 10);
+		const minutes = tzOffset ?? this.#envTzOffset();
+		return new Date(ts - minutes * 60_000).toISOString().slice(0, 10);
+	}
+
+	/** Server-configured timezone offset in minutes (UTC−local), 0 when unset
+	 *  or unparsable. */
+	#envTzOffset(): number {
+		const raw = this.env.TZ_OFFSET;
+		if (raw === undefined) return 0;
+		const n = Number(raw);
+		return Number.isFinite(n) ? Math.round(n) : 0;
 	}
 
 	#isGrouped(columnId: string): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeBoard } from '../src/shared/report';
+import { buildReportPrompt, serializeBoard } from '../src/shared/report';
 import type { BoardState, ColumnState, ItemState } from '../src/shared/types';
 
 function item(partial: Partial<ItemState> & Pick<ItemState, 'id' | 'columnId' | 'position'>): ItemState {
@@ -90,5 +90,21 @@ describe('serializeBoard', () => {
 		const b = board([column({ id: 'todo', position: 0 })], items);
 		expect(serializeBoard(b)).toContain('- Pending');
 		expect(serializeBoard(b)).not.toContain('done ');
+	});
+});
+
+describe('buildReportPrompt', () => {
+	it('anchors the model to today when a date is given', () => {
+		const b = board([column({ id: 'todo', position: 0 })], [item({ id: 'a', columnId: 'todo', position: 0 })]);
+		const text = buildReportPrompt(b, { today: '2025-12-14' });
+		expect(text).toContain('Today is 2025-12-14.');
+		expect(text).toContain('Here is the current state of my kanban board:');
+	});
+
+	it('works without a date context (no Today line)', () => {
+		const b = board([column({ id: 'todo', position: 0 })], []);
+		const text = buildReportPrompt(b);
+		expect(text).not.toContain('Today is');
+		expect(text).toContain('Here is the current state of my kanban board:');
 	});
 });

@@ -480,3 +480,23 @@ describe('check-in API', () => {
 		expect(res.status).toBe(503);
 	});
 });
+
+describe('report regenerate API', () => {
+	it('rejects unauthenticated requests', async () => {
+		const res = await SELF.fetch('https://example.com/api/report/regenerate', { method: 'POST' });
+		expect(res.status).toBe(401);
+	});
+
+	it('rejects non-POST requests', async () => {
+		const res = await SELF.fetch('https://example.com/api/report/regenerate', authed());
+		expect(res.status).toBe(405);
+	});
+
+	it('returns 503 when no LLM key is configured', async () => {
+		const res = await SELF.fetch('https://example.com/api/report/regenerate', {
+			method: 'POST',
+			...authed()
+		});
+		expect(res.status).toBe(503);
+	});
+});
