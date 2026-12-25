@@ -1,4 +1,4 @@
-<!-- repo-memory:begin (generated from .memory/repo.md — do not edit; updated: 2026-12-25T14:14:12.825Z) -->
+<!-- repo-memory:begin (generated from .memory/repo.md — do not edit; updated: 2026-12-25T14:14:51.513Z) -->
 Rule: commit code first, memory follows — the post-commit hook generates the memory commits.
 
 # Repository Memory
@@ -22,14 +22,15 @@ Single-user, multi-device kanban board on Cloudflare: plain Svelte 5 + Vite SPA 
 
 ## Workflow & conventions
 - Dev: `npm run dev` (Vite proxies /api and /ws) alongside a separately running `wrangler dev`.
-- Strict TypeScript + svelte-check; keep typecheck/build/tests green each step (55 tests in workerd as of last count; one pre-existing a11y warning; test helper has a known broadcast-race worked around in tests).
+- Strict TypeScript + svelte-check; keep typecheck/build/tests green each step (57 tests in workerd as of last count; one pre-existing a11y warning; test helper has a known broadcast-race worked around in tests).
 - No screenshots — verification is DOM/geometry-based.
 - User wants gradual, logical, independently buildable commits (bisectable history). Standing rule: the assistant never pushes — the user pushes. Work goes on feature/fix branches → PR → main; main tracks origin/main and auto-deploys via Cloudflare git-integration.
+- `.memory/` artifacts are gitignored (explicit never-commit note) and must stay untracked.
 - Lockfile must install under npm 10.9.2 (CI build image rejects npm-11 lockfiles).
 - `workers_dev: false` (custom route required or worker is unreachable), previews disabled, observability enabled; secrets (board API key, OpenRouter key) only as Workers/env secrets.
 - Open item: commit author identity visible in public history (flagged in audit, unaddressed). Merged local branches are safe to delete.
 
 ## Recent sessions
-- Regenerate-report feature implemented (no commit at the time), then `TZ_OFFSET` date-resolution fix with tests.
-- Latest session: user had current working changes committed on a newly created branch.
+- Regenerate-report + TZ_OFFSET work committed on new branch `report-regenerate-tz` (off main): `ce1ddf7` "Add manual report regeneration and TZ_OFFSET-configurable report day" (11 files, +151/−29), all 57 tests passing. Nothing pushed; branch not yet PR'd/merged — not safe to delete.
+- Session ended with a further commit request; state beyond `ce1ddf7` was not recorded.
 <!-- repo-memory:end -->
